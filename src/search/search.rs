@@ -718,7 +718,7 @@ fn search<Node: NodeType>(
                     -search::<NonPV>(pos, thread, shared, -alpha - 1, -alpha, lmr_depth, ply + 1);
                 thread.stack[ply].reduction = 0;
 
-                if score > alpha && lmr > 0 {
+                if score > alpha && lmr_depth < new_depth {
                     move_depth = new_depth + 1;
                     score = -search::<NonPV>(
                         pos,
