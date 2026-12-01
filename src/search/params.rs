@@ -386,7 +386,7 @@ impl Params {
     }
 
     #[inline]
-    pub const fn rfp_margin(depth: i32, corr: i32, improving: bool) -> i32 {
+    pub const fn rfp_margin(depth: i32, corr: i32, improving: bool, expected_cutnode: bool) -> i32 {
         let (base, scale, quad) = if improving {
             (
                 Self::rfp_imp_base(),
@@ -397,7 +397,8 @@ impl Params {
             (Self::rfp_base(), Self::rfp_scale(), Self::rfp_quad())
         };
 
-        base + depth * (scale + depth * quad) + Self::rfp_corr_scale() * corr / 1024
+        base + depth * (scale + depth * quad) - 70 * expected_cutnode as i32
+            + Self::rfp_corr_scale() * corr / 1024
     }
 
     #[inline]

@@ -414,7 +414,8 @@ fn search<Node: NodeType>(
         be reasonably confident that a further search will also fail high.
         */
         if depth <= 8
-            && estimated_score - Params::rfp_margin(depth, corr, improving) >= beta
+            && estimated_score - Params::rfp_margin(depth, corr, improving, expected_cutnode)
+                >= beta
             && !estimated_score.is_win()
             && !beta.is_loss()
         {
@@ -736,7 +737,6 @@ fn search<Node: NodeType>(
                     let mut r = base_reduction;
                     r += Params::lmr_pv() * !Node::PV as i32;
                     r += Params::lmr_imp() * !improving as i32;
-                    r += 1024 * expected_cutnode as i32;
                     r += Params::lmr_exact() * (bound == Bound::Exact) as i32;
                     r += Params::lmr_duck_count()
                         * (duck_counts[duck] as i32
