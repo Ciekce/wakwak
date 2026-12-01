@@ -661,6 +661,9 @@ fn search<Node: NodeType>(
                 if !Node::PV && s_score + Params::se_dext() < s_beta {
                     ext = 2 + i32::from(is_quiet && s_score + Params::se_text() < s_beta);
                 }
+            } else if !Node::PV && s_score >= beta {
+                thread.move_stack.pop_ply();
+                return s_score;
             } else if entry.score >= beta {
                 ext = -1;
             }
