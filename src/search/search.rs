@@ -528,6 +528,10 @@ fn search<Node: NodeType>(
         let (src, dest, duck) = (mv.src(), mv.dest(), mv.duck());
         let piece_move = Some((src, mv.flag()));
         let is_quiet = mv.flag().is_quiet();
+        let captures_king = pos
+            .board()
+            .piece_on(dest)
+            .is_some_and(|captured| captured == Piece::King);
         let base_reduction = Params::lmr(is_quiet, depth, unique_moves);
         let lmr_depth = depth.saturating_sub(base_reduction / 1024);
 
@@ -693,22 +697,23 @@ fn search<Node: NodeType>(
 
             let mut score = -Score::INFINITE;
             if !Node::PV || legal_moves > 1 {
-                let lmr = if depth >= 3 && searched_moves > 1 + i32::from(Node::ROOT) {
-                    let mut r = base_reduction;
-                    r += Params::lmr_pv() * !Node::PV as i32;
-                    r += Params::lmr_imp() * !improving as i32;
-                    r += Params::lmr_exact() * (bound == Bound::Exact) as i32;
-                    r += Params::lmr_duck_count()
-                        * (duck_counts[duck] as i32
-                            > 1 + thread.history.duck_count(pos.board(), mv))
-                            as i32;
-                    r -= Params::lmr_in_check() * pos.board().in_check() as i32;
-                    r -= Params::lmr_history() * lmr_history / 1024;
-                    r -= Params::lmr_corr() * corr.abs() / 1024;
-                    r
-                } else {
-                    0
-                };
+                let lmr =
+                    if depth >= 3 && searched_moves > 1 + i32::from(Node::ROOT) && !captures_king {
+                        let mut r = base_reduction;
+                        r += Params::lmr_pv() * !Node::PV as i32;
+                        r += Params::lmr_imp() * !improving as i32;
+                        r += Params::lmr_exact() * (bound == Bound::Exact) as i32;
+                        r += Params::lmr_duck_count()
+                            * (duck_counts[duck] as i32
+                                > 1 + thread.history.duck_count(pos.board(), mv))
+                                as i32;
+                        r -= Params::lmr_in_check() * pos.board().in_check() as i32;
+                        r -= Params::lmr_history() * lmr_history / 1024;
+                        r -= Params::lmr_corr() * corr.abs() / 1024;
+                        r
+                    } else {
+                        0
+                    };
 
                 let lmr_depth = (new_depth - lmr / 1024).max(1).min(new_depth);
                 move_depth = (new_depth + 1 - lmr / 1024).max(0);
