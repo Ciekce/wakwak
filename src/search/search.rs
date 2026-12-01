@@ -69,7 +69,16 @@ pub fn iterative_deepening(
                 }
                 thread.sel_depth = 0;
                 thread.nmr_ply = None;
-                let score = search::<Root>(&mut pos, thread, shared, alpha, beta, depth as i32, 0);
+                let score = search::<Root>(
+                    &mut pos,
+                    thread,
+                    shared,
+                    alpha,
+                    beta,
+                    depth as i32,
+                    0,
+                    false,
+                );
                 thread.nodes.flush();
 
                 thread.sort_remaining_root_moves();
@@ -254,6 +263,7 @@ fn search<Node: NodeType>(
     beta: Score,
     mut depth: i32,
     ply: usize,
+    expected_cutnode: bool,
 ) -> Score {
     if !Node::ROOT && (thread.stop || shared.time_man.stop_search(thread)) {
         shared.time_man.set_stop(true);
@@ -441,7 +451,16 @@ fn search<Node: NodeType>(
         {
             let r = Params::nmr_reduction(depth);
             pos.make_null_move();
-            let score = -search::<NonPV>(pos, thread, shared, -beta, -beta + 1, depth - r, ply + 1);
+            let score = -search::<NonPV>(
+                pos,
+                thread,
+                shared,
+                -beta,
+                -beta + 1,
+                depth - r,
+                ply + 1,
+                !expected_cutnode,
+            );
             pos.unmake_null_move();
 
             if thread.stop {
@@ -453,7 +472,8 @@ fn search<Node: NodeType>(
                     return score;
                 } else {
                     thread.nmr_ply = Some(ply);
-                    let score = search::<NonPV>(pos, thread, shared, alpha, beta, depth / 2, ply);
+                    let score =
+                        search::<NonPV>(pos, thread, shared, alpha, beta, depth / 2, ply, true);
                     thread.nmr_ply = None;
                     if score >= beta {
                         return score;
@@ -474,7 +494,16 @@ fn search<Node: NodeType>(
         let iid_depth = Params::iid_depth(depth);
 
         thread.iid_iteration += 1;
-        _ = search::<PV>(pos, thread, shared, alpha, beta, iid_depth, ply);
+        _ = search::<PV>(
+            pos,
+            thread,
+            shared,
+            alpha,
+            beta,
+            iid_depth,
+            ply,
+            expected_cutnode,
+        );
         thread.iid_iteration -= 1;
 
         let entry = shared.tt.probe(pos.board().hash(), ply);
@@ -652,7 +681,16 @@ fn search<Node: NodeType>(
             let s_depth = Params::lerp(0, depth, Params::se_depth_lerp());
 
             thread.stack[ply].skip_move = Some(mv);
-            let s_score = search::<NonPV>(pos, thread, shared, s_beta - 1, s_beta, s_depth, ply);
+            let s_score = search::<NonPV>(
+                pos,
+                thread,
+                shared,
+                s_beta - 1,
+                s_beta,
+                s_depth,
+                ply,
+                expected_cutnode,
+            );
             thread.stack[ply].skip_move = None;
 
             if s_score < s_beta {
@@ -662,6 +700,8 @@ fn search<Node: NodeType>(
                     ext = 2 + i32::from(is_quiet && s_score + Params::se_text() < s_beta);
                 }
             } else if entry.score >= beta {
+                ext = -1;
+            } else if expected_cutnode {
                 ext = -1;
             }
         }
@@ -715,8 +755,16 @@ fn search<Node: NodeType>(
                 move_depth = (new_depth + 1 - lmr / 1024).max(0);
 
                 thread.stack[ply].reduction = lmr;
-                score =
-                    -search::<NonPV>(pos, thread, shared, -alpha - 1, -alpha, lmr_depth, ply + 1);
+                score = -search::<NonPV>(
+                    pos,
+                    thread,
+                    shared,
+                    -alpha - 1,
+                    -alpha,
+                    lmr_depth,
+                    ply + 1,
+                    true,
+                );
                 thread.stack[ply].reduction = 0;
 
                 if score > alpha && lmr > 0 {
@@ -729,12 +777,22 @@ fn search<Node: NodeType>(
                         -alpha,
                         new_depth,
                         ply + 1,
+                        !expected_cutnode,
                     );
                 }
             }
             if Node::PV && (legal_moves == 1 || score > alpha) {
                 move_depth = new_depth + 1;
-                score = -search::<PV>(pos, thread, shared, -beta, -alpha, new_depth, ply + 1);
+                score = -search::<PV>(
+                    pos,
+                    thread,
+                    shared,
+                    -beta,
+                    -alpha,
+                    new_depth,
+                    ply + 1,
+                    false,
+                );
             }
             score
         };
